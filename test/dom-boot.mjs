@@ -56,9 +56,9 @@ const ids = [
   "btn-upgrade-close", "end-overlay", "end-title", "end-sub", "end-actions",
   "map-menu", "map-menu-card", "map-list",
   "upgrade-screen", "upgrade-card-panel", "upgrade-header", "upgrade-scrap",
-  "upgrade-cards", "btn-upgrade-close",
-  "place-actions", "btn-rotate", "btn-move", "btn-sell",
-  "tower-menu", "btn-tower-rotate", "btn-tower-move", "btn-tower-sell",
+  "upgrade-cards",
+  "place-actions", "btn-cancel", "btn-confirm",
+  "tower-menu", "btn-rotate", "btn-move", "btn-sell",
   "tray", "toast",
 ];
 for (const id of ids) els.set(id, makeEl(id));
@@ -83,6 +83,19 @@ globalThis.localStorage = {
   setItem: (k, v) => store.set(k, String(v)),
   removeItem: (k) => store.delete(k),
 };
+
+// Parse index.html so the stub only serves ids that actually exist — this
+// catches "index.html and JS drifted apart" boot failures (a null element
+// reference would otherwise silently kill main.js).
+import { readFileSync } from "node:fs";
+const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const htmlIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+for (const id of [...els.keys()]) {
+  if (!htmlIds.has(id)) {
+    console.error(`dom-boot: index.html is missing id="${id}" (stub had it)`);
+    process.exit(1);
+  }
+}
 
 let frames = 0;
 globalThis.requestAnimationFrame = (cb) => {

@@ -8,16 +8,23 @@ import {
 } from "./towers.js";
 import { Phase } from "./state.js";
 
-const canvas = document.getElementById("game");
-const trayEl = document.getElementById("tray");
-const actionsEl = document.getElementById("place-actions");
-const menuEl = document.getElementById("tower-menu");
-const toastEl = document.getElementById("toast");
-const confirmBtn = document.getElementById("btn-confirm");
-const cancelBtn = document.getElementById("btn-cancel");
-const rotateBtn = document.getElementById("btn-rotate");
-const moveBtn = document.getElementById("btn-move");
-const sellBtn = document.getElementById("btn-sell");
+/** Require a DOM element to exist; fail loudly at boot, not mid-frame. */
+function need(id) {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`input.js: missing #${id} in index.html`);
+  return el;
+}
+
+const canvas = need("game");
+const trayEl = need("tray");
+const actionsEl = need("place-actions");
+const menuEl = need("tower-menu");
+const toastEl = need("toast");
+const confirmBtn = need("btn-confirm");
+const cancelBtn = need("btn-cancel");
+const rotateBtn = need("btn-rotate");
+const moveBtn = need("btn-move");
+const sellBtn = need("btn-sell");
 
 export function createInput(run, camera) {
   // Input state machine: idle → held → rotating, plus menu.

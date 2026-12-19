@@ -26,18 +26,17 @@
     </div>
   </div>
 
-  <!-- Contextual actions for a placed tower (rotate / move / sell) -->
-  <div id="place-actions" class="hidden">
-    <button id="btn-rotate">Rotate</button>
-    <button id="btn-move">Move</button>
-    <button id="btn-sell">Sell</button>
+  <!-- Rotation action bar (shown while placing / rotating a tower) -->
+  <div id="place-actions">
+    <button id="btn-cancel" class="action-btn" type="button" title="Cancel">↩</button>
+    <button id="btn-confirm" class="action-btn confirm" type="button" title="Confirm">✓</button>
   </div>
 
   <!-- Placed-tower menu (tap a placed tower) -->
-  <div id="tower-menu" class="hidden">
-    <button id="btn-tower-rotate">Rotate</button>
-    <button id="btn-tower-move">Move</button>
-    <button id="btn-tower-sell">Sell</button>
+  <div id="tower-menu">
+    <button id="btn-rotate" type="button">Rotate</button>
+    <button id="btn-move" type="button">Move</button>
+    <button id="btn-sell" type="button">Sell</button>
   </div>
 
   <!-- Tower palette (bottom tray, filled by JS) -->
