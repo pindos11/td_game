@@ -1,5 +1,7 @@
 # Implementation Roadmap
 
+> Actual implementation status is tracked in [05-progress.md](05-progress.md).
+
 Milestones are ordered so the game is *playable and deployable* as early as
 possible; each milestone ends in something you can push to GitHub Pages.
 
@@ -18,7 +20,7 @@ possible; each milestone ends in something you can push to GitHub Pages.
 - Debug overlay: draw walkable polygons, buildable cells, path lines.
 - **Exit criteria:** terrain + paths render correctly; buildable test works.
 
-## M2 — Build phase & tower placement (1–2 days)
+## M2 — Build phase & tower placement (1–2 days) ✅ DONE
 
 - Tower defs table; tray UI; pick-up → drag → snap → rotate-mode flow.
 - Range/arc/precision wedge preview; placement validation; sell/move menu.

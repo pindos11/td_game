@@ -3,6 +3,7 @@
 import { Camera } from "./camera.js";
 import { createRun, Phase } from "./state.js";
 import { createRenderer } from "./render/renderer.js";
+import { createInput } from "./input.js";
 import { pointInTerrain } from "./terrain.js";
 
 const FIXED_DT = 1 / 60;
@@ -19,6 +20,7 @@ debugPanel.hidden = !debug;
 const run = createRun("the-fork");
 const camera = new Camera(run.map.size.w, run.map.size.h);
 const renderer = createRenderer(canvas);
+const input = createInput(run, camera);
 
 // --- sizing ---------------------------------------------------------------
 
@@ -86,6 +88,7 @@ function frame(now) {
 
   renderer.draw(run, camera, {
     debug,
+    visual: input.getVisual(),
     debugText: debug
       ? [
           `fps: ${fps}`,
@@ -93,6 +96,7 @@ function frame(now) {
           `grid: ${run.terrain.cols}x${run.terrain.rows} ` +
             `(${run.terrain.buildableCount} buildable cells)`,
           `paths: ${run.paths.length}  waves: ${run.map.waves.length}`,
+          `towers: ${run.towers.length}  mode: ${input.getVisual().mode}`,
           tapInfo,
         ].join("\n")
       : "",
@@ -101,7 +105,8 @@ function frame(now) {
   if (debug) {
     debugPanel.textContent =
       `fps ${fps} | grid ${run.terrain.cols}x${run.terrain.rows} | ` +
-      `buildable ${run.terrain.buildableCount}\n` + tapInfo;
+      `buildable ${run.terrain.buildableCount} | ` +
+      `towers ${run.towers.length}\n` + tapInfo;
   }
 
   requestAnimationFrame(frame);

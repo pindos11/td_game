@@ -10,16 +10,21 @@ export const theFork = {
 
   terrain: {
     // Walkable polygons (may extend beyond the playfield so corridors open
-    // at the edges). Overlaps are fine — the union is what matters.
+    // at the edges). The Y-shape is expressed as ONE non-overlapping outline
+    // so vector rendering (fill + edge stroke) has no internal seams.
     walkable: [
-      // Upper arm (entry A corridor)
-      [[-50, 120], [720, 120], [720, 280], [-50, 280]],
-      // Lower arm (entry B corridor)
-      [[-50, 620], [720, 620], [720, 780], [-50, 780]],
-      // Vertical connector joining the two arms
-      [[560, 120], [720, 120], [720, 780], [560, 780]],
-      // Trunk to the exit
-      [[560, 370], [1650, 370], [1650, 530], [560, 530]],
+      [
+        [-50, 120], [720, 120],   // top of upper arm / connector
+        [720, 370],               // connector right side down to trunk top
+        [1650, 370], [1650, 530], // trunk top edge + exit face
+        [720, 530],               // trunk bottom edge back
+        [720, 780],               // connector right side down to lower arm
+        [-50, 780],               // bottom of lower arm to left edge
+        [-50, 620],               // left edge up to entry B
+        [560, 620],               // top of lower arm going right
+        [560, 280],               // connector left side up
+        [-50, 280],               // bottom of upper arm going left
+      ],
     ],
   },
 

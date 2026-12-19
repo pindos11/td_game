@@ -1,11 +1,16 @@
 // Frame draw orchestration. Terrain is cached; debug overlay is optional.
 
 import { renderTerrainToCanvas } from "./terrain-draw.js";
+import { drawTowers } from "./entity-draw.js";
+
+// Terrain cache resolution is quantized to 0.25 device-px steps so small
+// resizes don't trigger a re-render every event.
+const PX_QUANTUM = 0.25;
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext("2d");
   let terrainCanvas = null;
-  let terrainKey = null;
+  let terrainKey = "";
 
   function draw(run, camera, opts = {}) {
     const { debug = false } = opts;
@@ -18,11 +23,18 @@ export function createRenderer(canvas) {
     // World space.
     camera.applyTo(ctx);
 
-    if (terrainKey !== run.map.id) {
-      terrainCanvas = renderTerrainToCanvas(run);
-      terrainKey = run.map.id;
+    // Terrain cache at device resolution (crisp at any window size/DPR).
+    const pxPerWorld =
+      Math.ceil(camera.scale * camera.dpr / PX_QUANTUM) * PX_QUANTUM;
+    const key = `${run.map.id}:${pxPerWorld}`;
+    if (key !== terrainKey) {
+      terrainCanvas = renderTerrainToCanvas(run.map, pxPerWorld);
+      terrainKey = key;
     }
-    ctx.drawImage(terrainCanvas, 0, 0);
+    ctx.drawImage(terrainCanvas, 0, 0, run.map.size.w, run.map.size.h);
+
+    // Towers + placement ghost (visual state from input).
+    if (opts.visual) drawTowers(ctx, run, opts.visual);
 
     if (debug) drawDebugWorld(ctx, run);
 

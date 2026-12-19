@@ -9,6 +9,7 @@ Static HTML/JS, client-side persistence, mass enemies, directional towers.
 | [02-game-design.md](02-game-design.md) | Phases, terrain, tower roster, enemies, economy, maps |
 | [03-technical-design.md](03-technical-design.md) | File layout, sim loop, perf plan, input, save format, data format, Pages deploy |
 | [04-roadmap.md](04-roadmap.md) | Milestones M0–M5, backlog, open questions |
+| [05-progress.md](05-progress.md) | What is actually implemented + verified (updated per milestone) |
 
 ## Quick summary of key decisions
 

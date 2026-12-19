@@ -4,6 +4,11 @@
 import { getMap, MAP_IDS } from "../src/maps/index.js";
 import { makeTerrain, pointInTerrain } from "../src/terrain.js";
 import { buildPath } from "../src/paths.js";
+import { createRun } from "../src/state.js";
+import {
+  TOWER_ORDER, TOWER_TYPES, TOWER_RADIUS,
+  createTower, canPlaceAt, remainingSupply, defaultFacing, angleDiff,
+} from "../src/towers.js";
 
 let failures = 0;
 function check(name, cond, extra = "") {
@@ -113,6 +118,53 @@ for (let d = 0; d <= p0.total; d += 10) {
   prev = x + y;
 }
 check("path 0 is monotonic along travel", monotonic);
+
+// --- towers: placement rules & supply (M2) ----------------------------------
+
+console.log("\ntowers:");
+
+check("six tower types defined",
+  TOWER_ORDER.length === 6 && TOWER_ORDER.every((t) => TOWER_TYPES[t]));
+
+const run = createRun("the-fork");
+const spot = run.terrain.nearestBuildable(200, 450);
+
+check("canPlaceAt at open field",
+  canPlaceAt(run, spot.x, spot.y));
+check("cannot place inside corridor (640,450)",
+  !canPlaceAt(run, 640, 450));
+
+run.towers.push(createTower("gun", spot.x, spot.y, 0));
+check("gun supply 8 → 7 after placing one",
+  remainingSupply(run, "gun") === 7);
+check("overlap within footprint rejected",
+  !canPlaceAt(run, spot.x + TOWER_RADIUS, spot.y));
+check("gap beyond footprint allowed",
+  canPlaceAt(run, spot.x + TOWER_RADIUS * 2 + 8, spot.y));
+
+// Selling (removing) returns supply.
+run.towers = run.towers.filter((t) => t.type !== "gun");
+check("gun supply back to 8 after removal",
+  remainingSupply(run, "gun") === 8);
+
+const facing = defaultFacing(run, spot.x, spot.y);
+check("defaultFacing is a finite angle",
+  Number.isFinite(facing) && facing >= -Math.PI && facing <= Math.PI,
+  `got ${facing}`);
+
+// Default facing should point roughly toward the nearest path point.
+const probe = { x: 0, y: 0 };
+let nearest = null, nearestD = Infinity;
+for (const { path } of run.paths) {
+  for (let d = 0; d <= path.total; d += 20) {
+    path.posAt(d, probe);
+    const dd = (probe.x - spot.x) ** 2 + (probe.y - spot.y) ** 2;
+    if (dd < nearestD) { nearestD = dd; nearest = { x: probe.x, y: probe.y }; }
+  }
+}
+const expected = Math.atan2(nearest.y - spot.y, nearest.x - spot.x);
+check("defaultFacing points at nearest path point",
+  Math.abs(angleDiff(facing, expected)) < 1e-9);
 
 // --- summary ---------------------------------------------------------------
 
