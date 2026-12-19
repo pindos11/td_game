@@ -1,0 +1,9 @@
+{
+  "name": "cone-defense",
+  "private": true,
+  "type": "module",
+  "description": "Touch-first incremental tower defense. Static site, no build step.",
+  "scripts": {
+    "test": "node test/smoke.mjs"
+  }
+}
