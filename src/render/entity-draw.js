@@ -1,6 +1,6 @@
 // Tower & ghost rendering: bodies, facing, range/arc/precision wedges.
 
-import { TOWER_TYPES, TOWER_RADIUS, deg2rad } from "./towers.js";
+import { TOWER_TYPES, TOWER_RADIUS, deg2rad } from "../towers.js";
 
 const TAU = Math.PI * 2;
 
