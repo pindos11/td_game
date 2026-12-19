@@ -1,7 +1,7 @@
 // Frame draw orchestration. Terrain is cached; debug overlay is optional.
 
 import { renderTerrainToCanvas } from "./terrain-draw.js";
-import { drawTowers } from "./entity-draw.js";
+import { drawTowers, drawEnemies, drawProjectiles } from "./entity-draw.js";
 
 // Terrain cache resolution is quantized to 0.25 device-px steps so small
 // resizes don't trigger a re-render every event.
@@ -33,8 +33,10 @@ export function createRenderer(canvas) {
     }
     ctx.drawImage(terrainCanvas, 0, 0, run.map.size.w, run.map.size.h);
 
-    // Towers + placement ghost (visual state from input).
+    // Entities: enemies under towers, projectiles on top.
+    drawEnemies(ctx, run);
     if (opts.visual) drawTowers(ctx, run, opts.visual);
+    drawProjectiles(ctx, run);
 
     if (debug) drawDebugWorld(ctx, run);
 

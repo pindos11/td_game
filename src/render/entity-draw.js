@@ -1,6 +1,8 @@
-// Tower & ghost rendering: bodies, facing, range/arc/precision wedges.
+// Tower, ghost, enemy & projectile rendering. Enemies are batched by type
+// color (one fillStyle + one path per type); projectiles are short lines.
 
 import { TOWER_TYPES, TOWER_RADIUS, deg2rad } from "../towers.js";
+import { ENEMY_TYPES, isSlowed } from "../enemies.js";
 
 const TAU = Math.PI * 2;
 
@@ -55,6 +57,68 @@ function drawTower(ctx, t, selected) {
   ctx.arc(t.x, t.y, 5, 0, TAU);
   ctx.fillStyle = def.color;
   ctx.fill();
+}
+
+/** Enemies: batched circles by type, slow rings, thin HP bars. */
+export function drawEnemies(ctx, run) {
+  const now = run.wave ? run.wave.time : 0;
+
+  for (const type in ENEMY_TYPES) {
+    const def = ENEMY_TYPES[type];
+    ctx.beginPath();
+    let any = false;
+    for (const e of run.enemies) {
+      if (!e.alive || e.type !== type) continue;
+      ctx.moveTo(e.x + def.radius, e.y);
+      ctx.arc(e.x, e.y, def.radius, 0, TAU);
+      any = true;
+    }
+    if (!any) continue;
+    ctx.fillStyle = def.color;
+    ctx.fill();
+  }
+
+  // Slow rings + HP bars (only for damaged/slowed enemies).
+  for (const e of run.enemies) {
+    if (!e.alive) continue;
+    if (isSlowed(e, now)) {
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.def.radius + 3, 0, TAU);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(127, 227, 255, 0.9)";
+      ctx.stroke();
+    }
+    if (e.hp < e.maxHp) {
+      const w = e.def.radius * 2;
+      const frac = Math.max(0, e.hp / e.maxHp);
+      const bx = e.x - e.def.radius;
+      const by = e.y - e.def.radius - 6;
+      ctx.fillStyle = "rgba(0,0,0,0.5)";
+      ctx.fillRect(bx, by, w, 3);
+      ctx.fillStyle = frac > 0.4 ? "#6ee07f" : "#ff5566";
+      ctx.fillRect(bx, by, w * frac, 3);
+    }
+  }
+}
+
+const PROJ_COLORS = {
+  gun: "#7fb3ff", mortar: "#ffb454", frost: "#7fe3ff", tesla: "#c99bff",
+};
+
+/** Projectiles: short tracer lines along travel direction. */
+export function drawProjectiles(ctx, run) {
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  for (const p of run.projectiles) {
+    if (!p.alive) continue;
+    const len = p.kind === "mortar" ? 5 : 10;
+    const c = Math.cos(p.angle), s = Math.sin(p.angle);
+    ctx.beginPath();
+    ctx.moveTo(p.x - c * len, p.y - s * len);
+    ctx.lineTo(p.x, p.y);
+    ctx.strokeStyle = PROJ_COLORS[p.kind] ?? "#fff";
+    ctx.stroke();
+  }
 }
 
 function drawGhost(ctx, visual) {

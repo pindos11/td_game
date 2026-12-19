@@ -5,6 +5,7 @@ import { createRun, Phase } from "./state.js";
 import { createRenderer } from "./render/renderer.js";
 import { createInput } from "./input.js";
 import { pointInTerrain } from "./terrain.js";
+import { startWave, endAttempt, updateBattle } from "./battle.js";
 
 const FIXED_DT = 1 / 60;
 const MAX_FRAME_DT = 0.25; // clamp to avoid spiral of death after tab switch
@@ -12,6 +13,13 @@ const MAX_FRAME_DT = 0.25; // clamp to avoid spiral of death after tab switch
 const canvas = document.getElementById("game");
 const hudMapName = document.getElementById("map-name");
 const hudPhase = document.getElementById("phase-name");
+const hudScrap = document.getElementById("scrap");
+const hudBaseHp = document.getElementById("base-hp");
+const waveBtn = document.getElementById("btn-wave");
+const endOverlay = document.getElementById("end-overlay");
+const endTitle = document.getElementById("end-title");
+const endSub = document.getElementById("end-sub");
+const endBtn = document.getElementById("btn-end");
 const debugPanel = document.getElementById("debug-panel");
 
 const debug = location.hash.includes("debug");
@@ -53,11 +61,42 @@ function pointInTerrainLocal(x, y) {
   return pointInTerrain(x, y, run.map.terrain.walkable);
 }
 
+// --- wave / end-of-battle UI --------------------------------------------------
+
+waveBtn.addEventListener("click", () => {
+  if (run.phase === Phase.BUILD) startWave(run);
+});
+
+endBtn.addEventListener("click", () => {
+  // M4 replaces this with the upgrade screen; for now: back to BUILD.
+  // Towers persist across the whole map run (design decision #2).
+  endAttempt(run);
+});
+
+let shownPhase = null;
+function refreshHud() {
+  if (run.phase !== shownPhase) {
+    shownPhase = run.phase;
+    hudPhase.textContent = run.phase;
+    const ended = run.phase === Phase.WIN || run.phase === Phase.LOSE;
+    endOverlay.hidden = !ended;
+    waveBtn.disabled = run.phase !== Phase.BUILD;
+    if (ended) {
+      const won = run.phase === Phase.WIN;
+      endTitle.textContent = won ? "Wave cleared!" : "Base destroyed";
+      endSub.textContent =
+        `kills ${run.kills} · leaked ${run.leaked} · scrap ⚙${run.scrap}`;
+      endBtn.textContent = won ? "Continue" : "Retry";
+    }
+  }
+  hudScrap.textContent = `⚙ ${run.scrap}`;
+  hudBaseHp.textContent = `♥ ${Math.max(0, run.baseHp)}`;
+}
+
 // --- simulation -----------------------------------------------------------
 
-function update(_run, _dt) {
-  // M1: nothing simulates yet (BUILD phase, no entities).
-  // M3 fills this in: spawns → movement → towers → projectiles → hits.
+function update(run, dt) {
+  if (run.phase === Phase.BATTLE) updateBattle(run, dt);
 }
 
 // --- main loop ------------------------------------------------------------
@@ -97,10 +136,14 @@ function frame(now) {
             `(${run.terrain.buildableCount} buildable cells)`,
           `paths: ${run.paths.length}  waves: ${run.map.waves.length}`,
           `towers: ${run.towers.length}  mode: ${input.getVisual().mode}`,
+          `enemies: ${run.enemies.length}  projectiles: ${run.projectiles.length}` +
+            (run.wave ? `  wave: ${run.wave.spawned}/${run.wave.total}` : ""),
           tapInfo,
         ].join("\n")
       : "",
   });
+
+  refreshHud();
 
   if (debug) {
     debugPanel.textContent =
@@ -115,6 +158,5 @@ function frame(now) {
 // --- HUD ------------------------------------------------------------------
 
 hudMapName.textContent = run.map.name;
-hudPhase.textContent = Phase.BUILD;
 
 requestAnimationFrame(frame);

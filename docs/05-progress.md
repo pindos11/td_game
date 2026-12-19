@@ -10,7 +10,7 @@ each milestone. (Plan/design lives in `01`–`04`; this file tracks reality.)
 | M0 — Skeleton & deploy pipeline | ✅ Done |
 | M1 — Map, terrain, paths | ✅ Done |
 | M2 — Build phase & tower placement | ✅ Done |
-| M3 — Battle sim | ⬜ Not started |
+| M3 — Battle sim | ✅ Done |
 | M4 — Meta (upgrades, persistence, 3 maps) | ⬜ Not started |
 | M5 — Polish | ⬜ Not started |
 
@@ -104,6 +104,61 @@ No interactive elements exist yet (except the `#debug` tap probe below).
 **Still stubbed:** no enemies/waves yet; `update()` remains empty; phase
 never leaves BUILD.
 
+**Fixed during M3:** the M2 transparent-panel bug — `styles.css` referenced
+`--panel` / `--border` / `--text` but no `:root` block ever defined them.
+Now defined in `styles.css` (`#1a2233` / `#2a3550` / `#e6ebf2`).
+
+## M3 — Battle sim ✅
+
+**Implemented:**
+
+- `src/enemies.js` — enemy pool + types (`runner`, `grunt`, `tank`,
+  `swarmlet`; `tank`/`swarmlet` unused by wave 0 but defined for M4 tuning).
+  `spawnEnemy(run, pathId, type, dist, lane)` with lateral **lane offsets**
+  (±12 px via path normal) so masses don't render as one line; movement via
+  `path.posAt(dist)` with cached `x/y`; timestamped **slow debuff**
+  (`slowUntil`/`slowFactor`, strongest wins, duration extends); leak →
+  `LEAK_COST = 1` base HP, no scrap; kill → per-type `bounty`.
+- `src/projectiles.js` — pooled projectiles (gun/frost/tesla/mortar) with
+  **swept segment-vs-circle collision** (no tunneling, reliable hits on
+  moving enemies); mortar explodes at its lead point with splash; tesla
+  chains to the nearest un-hit enemy within 150 px; frost applies slow on
+  hit.
+- `src/battle.js` — the tick: spawn scheduler (per-entry timers) → enemy
+  movement/leaks → spatial-hash rebuild (160 px cells) → tower cooldowns +
+  firing → projectiles → end detection. Seeded xorshift32 `rng()` for
+  reproducible precision deviation. Targeting: range + engagement arc +
+  "first" (max `pathId·10⁶ + dist`), with **target leading** (intercept
+  point along path heading). Hitscan: flamer cone, railgun piercing ray.
+  Cadence runs regardless of targets; shots with no target are wasted.
+  Base destroyed → immediate LOSE; all spawned + none alive → WIN.
+- `src/state.js` — `Phase.WIN`/`Phase.LOSE`; run gains `enemies`,
+  `enemyPool`, `projectiles`, `projectilePool`, `wave`, `scrap`, `baseHp`,
+  `kills`, `leaked`, `spawned`.
+- `src/main.js` — `update()` drives `updateBattle` during BATTLE; HUD shows
+  scrap ⚙ / base HP ♥; wave button starts the battle (BUILD only);
+  win/lose overlay with stats and Continue/Retry → `endAttempt()` (back to
+  BUILD, **towers persist**, base HP reset).
+- `src/input.js` — build interactions gated to BUILD phase (chip taps and
+  tower menu toast/ignore otherwise); old wave-button stub removed.
+- `src/render/entity-draw.js` / `renderer.js` — enemies batched by type
+  color (one path per type), slow rings, HP bars when damaged; projectiles
+  as tracers colored by kind; draw order enemies → towers → projectiles.
+- `index.html` / `styles.css` — scrap/HP pills, end overlay, `:root` vars
+  (fixes the M2 transparent-panel bug).
+- Smoke test extended: +25 battle checks (spawn pace, movement, slow,
+  leak/kill economy, targeting range/arc/first, gun hit, mortar splash,
+  tesla chain, frost slow, railgun pierce, WIN/LOSE detection,
+  `endAttempt` persistence) — **49/49 passing**.
+
+**Bug found by tests:** the spatial hash `rebuild()` offsets cell indices
+by +1 (negative world coords) but `enemiesAt()` didn't — queries hit the
+wrong cells. Fixed; also added target leading after tests showed straight
+shots missing moving enemies (18 px miss vs 13 px hit radius).
+
+**Exit criteria met:** full loop on "The Fork": build → Start Wave →
+battle with all six tower behaviors → win/lose overlay → back to BUILD.
+
 ## Verification
 
 - `node test/smoke.mjs` — **15/15 passing**:
@@ -135,7 +190,10 @@ never leaves BUILD.
 
 ## Known gaps / next steps
 
-- No enemies, no waves, no economy, no persistence — all M3+.
-- `update()` is an empty stub (fixed-timestep plumbing is in place).
-- HUD phase label is static ("BUILD"); phase transitions arrive with M2/M3.
-- Only one map; "Serpentine" and "Gauntlet" are M4.
+- No upgrade menu, no persistence, one map — all M4.
+- No effects/particles yet (hits are silent); muzzle flash, hit sparks and
+  death pops are M5.
+- `tank`/`swarmlet` enemy types defined but unused by wave 0.
+- Wave button is the only battle control; no speed toggle (M5).
+- Smoke test covers the sim headlessly; the win/lose overlay and touch
+  flow still need a manual pass on desktop + phone.

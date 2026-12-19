@@ -9,6 +9,8 @@ export const Phase = {
   BATTLE: "battle",
   UPGRADE: "upgrade",
   MENU: "menu",
+  WIN: "win",
+  LOSE: "lose",
 };
 
 /** Construct all derived data for a map (terrain grid, paths). */
@@ -19,11 +21,17 @@ export function createRun(mapId) {
     terrain: makeTerrain(map),
     paths: map.paths.map((p) => ({ id: p.id, path: buildPath(p.points) })),
     phase: Phase.BUILD,
-    // Filled in later milestones:
     towers: [],
+    // Battle sim (M3): live entities + object pools + wave state.
     enemies: [],
+    enemyPool: [],
     projectiles: [],
+    projectilePool: [],
+    wave: null, // active wave schedule (battle.js), null outside battle
     scrap: 0,
     baseHp: map.baseHp,
+    kills: 0,
+    leaked: 0,
+    spawned: 0,
   };
 }

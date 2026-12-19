@@ -6,6 +6,7 @@ import {
   TOWER_TYPES, TOWER_ORDER, TOWER_RADIUS,
   createTower, canPlaceAt, remainingSupply, defaultFacing,
 } from "./towers.js";
+import { Phase } from "./state.js";
 
 const canvas = document.getElementById("game");
 const trayEl = document.getElementById("tray");
@@ -17,7 +18,6 @@ const cancelBtn = document.getElementById("btn-cancel");
 const rotateBtn = document.getElementById("btn-rotate");
 const moveBtn = document.getElementById("btn-move");
 const sellBtn = document.getElementById("btn-sell");
-const waveBtn = document.getElementById("btn-wave");
 
 export function createInput(run, camera) {
   // Input state machine: idle → held → rotating, plus menu.
@@ -91,6 +91,10 @@ export function createInput(run, camera) {
   }
 
   function onChipTap(type) {
+    if (run.phase !== Phase.BUILD) {
+      toast("Towers can only be placed in BUILD phase");
+      return;
+    }
     if (mode === "held" && heldType === type) { cancelHeld(); return; }
     if (remainingSupply(run, type) <= 0) {
       toast(`No ${TOWER_TYPES[type].name} supply left`);
@@ -214,10 +218,6 @@ export function createInput(run, camera) {
     toast(`${TOWER_TYPES[t.type].name} sold`);
   });
 
-  // --- start wave (no-op until M3) -------------------------------------------
-
-  waveBtn.addEventListener("click", () => toast("Battle sim arrives in M3"));
-
   // --- canvas pointer events ---------------------------------------------------
 
   function hitTestTower(sx, sy) {
@@ -236,6 +236,15 @@ export function createInput(run, camera) {
     canvas.setPointerCapture(e.pointerId);
     const w = camera.screenToWorld(e.clientX, e.clientY);
 
+    // Wave started mid-interaction? Drop out of build UI first.
+    if (run.phase !== Phase.BUILD && mode !== "idle") {
+      if (mode === "menu") closeMenu();
+      else if (mode === "held") cancelHeld();
+      else if (mode === "rotating") confirmRotation();
+    }
+
+    if (run.phase !== Phase.BUILD) return;
+
     if (mode === "held") {
       dragging = true;
       updateGhost(w.x, w.y);
@@ -244,7 +253,7 @@ export function createInput(run, camera) {
       updateAim(w.x, w.y);
     } else if (mode === "menu") {
       closeMenu(); // tap anywhere else dismisses
-    } else {
+    } else if (run.phase === Phase.BUILD) {
       const t = hitTestTower(e.clientX, e.clientY);
       if (t) openMenu(t);
     }

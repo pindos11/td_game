@@ -26,7 +26,7 @@ possible; each milestone ends in something you can push to GitHub Pages.
 - Range/arc/precision wedge preview; placement validation; sell/move menu.
 - **Exit criteria:** place & orient all six tower types comfortably by touch.
 
-## M3 — Battle sim: enemies, firing, hits (2 days)
+## M3 — Battle sim: enemies, firing, hits (2 days) ✅ DONE
 
 - Spawn scheduler; enemy pool + movement with lane offsets; leak → base HP.
 - Tower cooldowns (fire regardless of targets), targeting (range+arc,
@@ -59,10 +59,15 @@ possible; each milestone ends in something you can push to GitHub Pages.
 
 1. Should BUILD phase allow *rearranging* towers placed last wave, or is
    placement committed per attempt? (Proposal: free rearrange in BUILD.)
+   → **M3: free rearrange in BUILD** (menu Move/Sell active in BUILD only).
 2. Do towers persist between waves within a map attempt, or re-place each
    wave? (Proposal: persist for the whole map run.)
+   → **M3: persist** — `endAttempt()` clears entities, keeps towers.
 3. What exactly does "immediate fire with no enemies" look like — idle
    muzzle flash, or silent cadence? (Affects perceived liveliness; cheap
    either way.)
+   → **M3: silent cadence** — cooldowns tick regardless; shots with no
+   target are wasted. Muzzle flash is M5.
 4. Scrap per kill flat vs. per enemy type? (Proposal: per type × bounty
    upgrades.)
+   → **M3: per type** — `ENEMY_TYPES[t].bounty`; leaks award nothing.
