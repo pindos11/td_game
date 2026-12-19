@@ -20,13 +20,14 @@ function rgba(hex, a) {
 export function drawTowers(ctx, run, visual) {
   for (const t of run.towers) {
     const selected = t === visual.rotatingTower || t === visual.menuTower;
-    drawTower(ctx, t, selected);
+    drawTower(ctx, run, t, selected);
   }
-  if (visual.ghost && visual.heldType) drawGhost(ctx, visual);
+  if (visual.ghost && visual.heldType) drawGhost(ctx, run, visual);
 }
 
-function drawTower(ctx, t, selected) {
-  const def = TOWER_TYPES[t.type];
+function drawTower(ctx, run, t, selected) {
+  // Resolved stats reflect purchased upgrades; fall back to base defs.
+  const def = (run.stats && run.stats[t.type]) || TOWER_TYPES[t.type];
 
   if (selected) {
     drawWedge(ctx, t.x, t.y, t.angle, def.range,
@@ -121,8 +122,9 @@ export function drawProjectiles(ctx, run) {
   }
 }
 
-function drawGhost(ctx, visual) {
-  const def = TOWER_TYPES[visual.heldType];
+function drawGhost(ctx, run, visual) {
+  const def = (run.stats && run.stats[visual.heldType]) ||
+    TOWER_TYPES[visual.heldType];
   const { x, y, valid, angle } = visual.ghost;
   const color = valid ? def.color : "#ff5566";
 

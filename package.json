@@ -4,6 +4,6 @@
   "type": "module",
   "description": "Touch-first incremental tower defense. Static site, no build step.",
   "scripts": {
-    "test": "node test/smoke.mjs"
+    "test": "node test/smoke.mjs && node test/dom-boot.mjs && node test/playability.mjs"
   }
 }

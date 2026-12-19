@@ -283,10 +283,23 @@ export function createInput(run, camera) {
 
   refreshTray();
 
+  /** Reset all interaction state (map switch, opening menus). */
+  function cancel() {
+    if (mode === "rotating") cancelRotation();
+    else if (mode === "menu") closeMenu();
+    else if (mode === "held") cancelHeld();
+  }
+
   /** Visual state for the renderer (read every frame). */
+  function getVisual() {
+    return { mode, heldType, ghost, rotatingTower, menuTower };
+  }
+
   return {
-    getVisual() {
-      return { mode, heldType, ghost, rotatingTower, menuTower };
+    get visual() {
+      return getVisual();
     },
+    getVisual,
+    cancel,
   };
 }

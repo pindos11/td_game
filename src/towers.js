@@ -68,7 +68,7 @@ export function canPlaceAt(run, x, y, ignoreId = null) {
 }
 
 export function remainingSupply(run, type) {
-  const total = run.map.supply[type] ?? 0;
+  const total = (run.map.supply[type] ?? 0) + (run.supplyBonus ?? 0);
   let used = 0;
   for (const t of run.towers) if (t.type === type) used++;
   return total - used;

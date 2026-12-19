@@ -30,6 +30,7 @@ export function makeGrid(map) {
   const cells = new Array(cols * rows);
   for (let i = 0; i < cells.length; i++) cells[i] = [];
   return {
+    mapId: map.id,
     cols, rows, cells,
 
     rebuild(run) {
@@ -66,9 +67,9 @@ export function makeGrid(map) {
 
 // --- wave lifecycle ----------------------------------------------------------
 
-/** BUILD → BATTLE: start wave 0 of the map. */
+/** BUILD → BATTLE: start the current wave (run.waveIndex) of the map. */
 export function startWave(run) {
-  const wave = run.map.waves[0];
+  const wave = run.map.waves[run.waveIndex] ?? run.map.waves[0];
   let total = 0;
   const entries = wave.entries.map((en) => {
     total += en.count;
@@ -78,7 +79,7 @@ export function startWave(run) {
   run.kills = 0;
   run.leaked = 0;
   run.spawned = 0;
-  run.baseHp = run.map.baseHp;
+  run.baseHp = run.maxBaseHp ?? run.map.baseHp;
   run.phase = Phase.BATTLE;
 }
 
@@ -87,8 +88,18 @@ export function endAttempt(run) {
   run.enemies.length = 0;
   run.projectiles.length = 0;
   run.wave = null;
-  run.baseHp = run.map.baseHp;
+  run.baseHp = run.maxBaseHp ?? run.map.baseHp;
   run.phase = Phase.BUILD;
+}
+
+/** True if the wave that just ended was the map's last one. */
+export function isFinalWave(run) {
+  return run.waveIndex >= run.map.waves.length - 1;
+}
+
+/** Advance to the next wave (win → BUILD with the following wave queued). */
+export function nextWave(run) {
+  if (!isFinalWave(run)) run.waveIndex++;
 }
 
 // --- targeting ----------------------------------------------------------------
@@ -168,7 +179,7 @@ const _head = { x: 1, y: 0 };
  * debug tooling). Cooldown is advanced by the caller — this only fires.
  */
 export function fireTower(run, grid, t, angleOverride = null, now = 0) {
-  const def = TOWER_TYPES[t.type];
+  const def = (run.stats && run.stats[t.type]) || TOWER_TYPES[t.type];
   let angle = angleOverride;
   let target = null;
   let aimDist = def.range;
@@ -229,7 +240,8 @@ export function updateBattle(run, dt) {
   const w = run.wave;
   if (!w) return;
   w.time += dt;
-  if (!_grid) _grid = makeGrid(run.map);
+  // Grid is per-map; rebuild it when the run switches maps.
+  if (!_grid || _grid.mapId !== run.map.id) _grid = makeGrid(run.map);
   const grid = _grid;
 
   // 1. Spawn scheduler (per-entry interval timers).
@@ -254,7 +266,7 @@ export function updateBattle(run, dt) {
     t.cooldown -= dt;
     let guard = 0;
     while (t.cooldown <= 0 && guard++ < 4) {
-      t.cooldown += TOWER_TYPES[t.type].cooldown;
+      t.cooldown += (run.stats && run.stats[t.type] || TOWER_TYPES[t.type]).cooldown;
       fireTower(run, grid, t, null, w.time);
     }
     if (t.cooldown < -1) t.cooldown = 0;

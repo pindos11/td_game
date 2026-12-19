@@ -11,7 +11,7 @@ each milestone. (Plan/design lives in `01`–`04`; this file tracks reality.)
 | M1 — Map, terrain, paths | ✅ Done |
 | M2 — Build phase & tower placement | ✅ Done |
 | M3 — Battle sim | ✅ Done |
-| M4 — Meta (upgrades, persistence, 3 maps) | ⬜ Not started |
+| M4 — Meta (upgrades, persistence, 3 maps) | ✅ Done |
 | M5 — Polish | ⬜ Not started |
 
 ---
@@ -159,6 +159,82 @@ shots missing moving enemies (18 px miss vs 13 px hit radius).
 **Exit criteria met:** full loop on "The Fork": build → Start Wave →
 battle with all six tower behaviors → win/lose overlay → back to BUILD.
 
+## M4 — Meta: upgrades, persistence, 3 maps ✅
+
+**Implemented:**
+
+- `src/save.js` — versioned save blob under `localStorage` key
+  `cone-defense-save-v1`: `{version, scrap, upgrades, clearedMaps,
+  lastMap, settings}`. `loadSave` merges over defaults (nested merge for
+  `upgrades`/`settings`), `migrate()` chain for future versions, and a
+  **stale-save guard**: a blob newer than this build is never clobbered
+  (flagged `stale`, `writeSave` refuses). Storage is injectable for tests.
+- `src/upgrades.js` — seven meta upgrades (damage, fireRate, range,
+  precision, baseHp, bounty, supply) with per-upgrade `baseCost`,
+  `growth`, `maxLevel`; cost curve `round(baseCost · growth^level)`.
+- `src/economy.js` — `resolveEconomy(upgrades)` produces the **resolved
+  stats table** (full copy of each tower def with damage/cooldown/range/
+  precision modified) plus `bountyMult`/`baseHpBonus`/`supplyBonus`.
+  Resolved **once per map load** — the hot loop never reads upgrade levels.
+- `src/state.js` — `Phase.MENU`; `initRun(run, mapId, save)` re-initializes
+  a run **in place** (input/renderer keep valid references); `syncScrap`
+  recomputes scrap from `save.scrap` + battle earnings.
+- `src/maps/serpentine.js` — 1600×900, one long winding walkable corridor,
+  single path, 2 waves (30 → 58 enemies), `baseHp` 20.
+- `src/maps/gauntlet.js` — 1600×900, two feeder arms (north/south) merging
+  into a trunk; 3 waves (32 → 50 → 42), `baseHp` 20.
+- `src/maps/index.js` — registry now serves all three maps (`MAP_IDS`).
+- `src/ui.js` — DOM overlays (not canvas): map-select menu with cleared-map
+  badges, full-screen upgrade screen (cards with level pips, current →
+  next effect, cost, buy button), end-of-attempt overlay with contextual
+  actions (next wave / retry / map menu / upgrades).
+- `src/main.js` — rewired boot flow: MENU (map select) → BUILD → BATTLE →
+  WIN/LOSE; purchases deduct `save.scrap`, re-resolve economy, persist;
+  `markCleared` on WIN; save written on every mutation.
+- `src/battle.js` — multi-wave support: `isFinalWave`/`nextWave`, wave
+  progression across attempts; spatial grid stamped with `mapId` and
+  rebuilt on map switch; firing/cooldowns read `run.stats` (resolved).
+- `src/towers.js` / `src/enemies.js` — supply counts include the supply
+  upgrade bonus; kill awards scale with the bounty multiplier.
+- `src/render/entity-draw.js` — range/arc/precision wedges read resolved
+  stats so visuals match upgraded tower behavior (fallback to base defs).
+- `index.html` / `styles.css` — map menu, upgrade screen, end actions,
+  HUD buttons (Upgrades / Menu); `.hidden` utility for overlays.
+- Tests — smoke suite extended to **106 checks** (save roundtrip +
+  migration + stale guard, upgrade costs/max levels, economy resolution,
+  upgraded battle: damage/supply/bounty applied, both new maps validated
+  for geometry + wave schema, multi-wave progression). New harnesses:
+  `test/dom-boot.mjs` (stubbed-DOM boot, catches wiring errors) and
+  `test/playability.mjs` (supply-respecting layouts must win every wave
+  on both new maps). `npm test` runs all three.
+
+**Bugs found during M4:**
+
+- New maps used string path ids (`"main"`/`"north"`) while the engine
+  resolves wave `pathId` numerically → spawn crash. Fixed ids to `0`/`1`
+  (matching The Fork's convention).
+- Overlays toggle a `.hidden` class but no such CSS rule existed →
+  map menu/upgrade screen would render at boot. Added `.hidden`
+  (`display: none !important`).
+- Debug panel was never toggled in the rewired `main.js`.
+
+**Exit criteria met:** upgrades persist across reloads (localStorage blob)
+and affect all maps (resolved once per map load, applied to firing,
+renderer, supply, bounty, base HP); all three maps playable start→finish
+(verified headlessly by `test/playability.mjs` and manually).
+
+**Design decisions:**
+
+1. **Resolve once, never per-tick.** Upgrade effects are baked into a
+   stats table at map load; `fireTower`, cooldown ticks and the renderer
+   read `run.stats` only. Keeps the hot loop allocation- and lookup-free.
+2. **In-place run mutation.** `initRun` reuses the same run object across
+   map switches so `input.js`/`renderer.js` hold valid references.
+3. **Stale saves are never clobbered.** A future-version blob is loaded
+   read-only; the user must clear storage to opt back in.
+4. **Upgrades purchasable only in BUILD** (menu button disabled in
+   battle); scrap is shared between the run and the save blob.
+
 ## Verification
 
 - `node test/smoke.mjs` — **15/15 passing**:
@@ -190,10 +266,10 @@ battle with all six tower behaviors → win/lose overlay → back to BUILD.
 
 ## Known gaps / next steps
 
-- No upgrade menu, no persistence, one map — all M4.
 - No effects/particles yet (hits are silent); muzzle flash, hit sparks and
   death pops are M5.
-- `tank`/`swarmlet` enemy types defined but unused by wave 0.
+- `tank`/`swarmlet` enemy types defined but unused by the M4 waves.
 - Wave button is the only battle control; no speed toggle (M5).
-- Smoke test covers the sim headlessly; the win/lose overlay and touch
-  flow still need a manual pass on desktop + phone.
+- Balance pass on the new maps' wave tuning (M5).
+- Headless tests cover sim + boot + playability; the upgrade screen and
+  map-select flow still need a manual pass on desktop + phone.

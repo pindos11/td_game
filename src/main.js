@@ -1,162 +1,209 @@
-// Boot, canvas setup, fixed-timestep main loop, debug overlay.
-
+import { Phase, createRun, initRun, syncScrap } from "./state.js";
+import { startWave, endAttempt, updateBattle, isFinalWave, nextWave } from "./battle.js";
 import { Camera } from "./camera.js";
-import { createRun, Phase } from "./state.js";
 import { createRenderer } from "./render/renderer.js";
 import { createInput } from "./input.js";
-import { pointInTerrain } from "./terrain.js";
-import { startWave, endAttempt, updateBattle } from "./battle.js";
+import { loadSave, writeSave, markCleared } from "./save.js";
+import { resolveEconomy } from "./economy.js";
+import { upgradeCost, isMaxed } from "./upgrades.js";
+import { initUI } from "./ui.js";
 
-const FIXED_DT = 1 / 60;
-const MAX_FRAME_DT = 0.25; // clamp to avoid spiral of death after tab switch
+const DEBUG = location.hash.includes("debug");
+document.getElementById("debug-panel").classList.toggle("hidden", !DEBUG);
 
+// ---------------------------------------------------------------- DOM refs
 const canvas = document.getElementById("game");
 const hudMapName = document.getElementById("map-name");
 const hudPhase = document.getElementById("phase-name");
 const hudScrap = document.getElementById("scrap");
 const hudBaseHp = document.getElementById("base-hp");
-const waveBtn = document.getElementById("btn-wave");
-const endOverlay = document.getElementById("end-overlay");
-const endTitle = document.getElementById("end-title");
-const endSub = document.getElementById("end-sub");
-const endBtn = document.getElementById("btn-end");
-const debugPanel = document.getElementById("debug-panel");
+const btnWave = document.getElementById("btn-wave");
+const btnUpgrades = document.getElementById("btn-upgrades");
+const btnMenu = document.getElementById("btn-menu");
 
-const debug = location.hash.includes("debug");
-debugPanel.hidden = !debug;
-
-const run = createRun("the-fork");
+// ---------------------------------------------------------------- meta state
+const save = loadSave();
+const run = createRun(save.lastMap, save);
 const camera = new Camera(run.map.size.w, run.map.size.h);
 const renderer = createRenderer(canvas);
 const input = createInput(run, camera);
 
-// --- sizing ---------------------------------------------------------------
+let upgradesFromEnd = false; // re-show end overlay when upgrades close
 
+// ---------------------------------------------------------------- UI wiring
+const ui = initUI({
+  onPickMap(id) {
+    initRun(run, id, save); // in-place: input/renderer keep their references
+    save.lastMap = id;
+    writeSave(save);
+    ui.hideMapMenu();
+    ui.hideEnd();
+    hudMapName.textContent = run.map.name;
+    input.cancel();
+  },
+
+  onBuyUpgrade(id) {
+    const level = save.upgrades[id] ?? 0;
+    if (isMaxed(id, level)) return;
+    const cost = upgradeCost(id, level);
+    if (run.scrap < cost) return;
+    run.scrap -= cost;
+    save.upgrades[id] = level + 1;
+    writeSave(save);
+    // Re-resolve the economy table (applies to all maps, tech doc §7).
+    const econ = resolveEconomy(save.upgrades);
+    run.stats = econ.stats;
+    run.bountyMult = econ.bountyMult;
+    run.baseHpBonus = econ.baseHpBonus;
+    run.supplyBonus = econ.supplyBonus;
+    run.maxBaseHp = run.map.baseHp + run.baseHpBonus;
+    syncScrap(run);
+    ui.openUpgrades(save, run); // refresh cards + scrap readout
+  },
+
+  onEndAction(action) {
+    if (action === "next") {
+      ui.hideEnd();
+      nextWave(run);
+      endAttempt(run);
+    } else if (action === "retry") {
+      ui.hideEnd();
+      endAttempt(run);
+    } else if (action === "upgrades") {
+      upgradesFromEnd = true;
+      ui.hideEnd();
+      ui.openUpgrades(save, run);
+    } else if (action === "menu") {
+      ui.hideEnd();
+      ui.showMapMenu(save.clearedMaps, run.map.id);
+    }
+  },
+});
+
+document.getElementById("btn-upgrade-close").addEventListener("click", () => {
+  ui.closeUpgrades();
+  if (upgradesFromEnd) {
+    upgradesFromEnd = false;
+    showEndOverlay();
+  }
+});
+
+btnWave.addEventListener("click", () => {
+  if (run.phase !== Phase.BUILD) return;
+  startWave(run);
+});
+
+btnUpgrades.addEventListener("click", () => {
+  if (run.phase !== Phase.BUILD) return;
+  upgradesFromEnd = false;
+  ui.openUpgrades(save, run);
+});
+
+btnMenu.addEventListener("click", () => {
+  if (run.phase === Phase.BATTLE) return;
+  ui.hideEnd();
+  ui.showMapMenu(save.clearedMaps, run.map.id);
+});
+
+// ---------------------------------------------------------------- end overlay
+function showEndOverlay() {
+  if (run.phase === Phase.WIN) {
+    const final = isFinalWave(run);
+    if (final) {
+      markCleared(save, run.map.id);
+      writeSave(save);
+    }
+    const actions = [];
+    if (!final) actions.push({ label: "Next wave", action: "next" });
+    actions.push({ label: "Upgrades", action: "upgrades" });
+    actions.push({ label: "Map select", action: "menu" });
+    ui.showEnd({
+      title: final ? "Map cleared!" : `Wave ${run.waveIndex + 1} cleared`,
+      sub: `${run.kills} kills · ${run.leaked} leaked · ${Math.floor(run.scrap)} scrap`,
+      actions,
+    });
+  } else if (run.phase === Phase.LOSE) {
+    ui.showEnd({
+      title: "Base destroyed",
+      sub: `${run.kills} kills · ${Math.floor(run.scrap)} scrap`,
+      actions: [
+        { label: "Retry wave", action: "retry" },
+        { label: "Upgrades", action: "upgrades" },
+        { label: "Map select", action: "menu" },
+      ],
+    });
+  }
+}
+
+// ---------------------------------------------------------------- sizing
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = window.innerWidth;
   const h = window.innerHeight;
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
   camera.resize(w, h, dpr);
 }
 window.addEventListener("resize", resize);
-window.addEventListener("orientationchange", resize);
 resize();
 
-// --- debug: tap probe -----------------------------------------------------
-
-let tapInfo = "";
-canvas.addEventListener("pointerdown", (e) => {
-  if (!debug) return;
-  const p = camera.screenToWorld(e.clientX, e.clientY);
-  const inside = pointInTerrainLocal(p.x, p.y);
-  tapInfo =
-    `tap: (${p.x.toFixed(0)}, ${p.y.toFixed(0)})\n` +
-    `walkable: ${inside}\n` +
-    `buildable: ${run.terrain.isBuildableAt(p.x, p.y)}`;
-});
-
-function pointInTerrainLocal(x, y) {
-  return pointInTerrain(x, y, run.map.terrain.walkable);
-}
-
-// --- wave / end-of-battle UI --------------------------------------------------
-
-waveBtn.addEventListener("click", () => {
-  if (run.phase === Phase.BUILD) startWave(run);
-});
-
-endBtn.addEventListener("click", () => {
-  // M4 replaces this with the upgrade screen; for now: back to BUILD.
-  // Towers persist across the whole map run (design decision #2).
-  endAttempt(run);
-});
-
-let shownPhase = null;
-function refreshHud() {
-  if (run.phase !== shownPhase) {
-    shownPhase = run.phase;
-    hudPhase.textContent = run.phase;
-    const ended = run.phase === Phase.WIN || run.phase === Phase.LOSE;
-    endOverlay.hidden = !ended;
-    waveBtn.disabled = run.phase !== Phase.BUILD;
-    if (ended) {
-      const won = run.phase === Phase.WIN;
-      endTitle.textContent = won ? "Wave cleared!" : "Base destroyed";
-      endSub.textContent =
-        `kills ${run.kills} · leaked ${run.leaked} · scrap ⚙${run.scrap}`;
-      endBtn.textContent = won ? "Continue" : "Retry";
-    }
-  }
-  hudScrap.textContent = `⚙ ${run.scrap}`;
-  hudBaseHp.textContent = `♥ ${Math.max(0, run.baseHp)}`;
-}
-
-// --- simulation -----------------------------------------------------------
-
-function update(run, dt) {
-  if (run.phase === Phase.BATTLE) updateBattle(run, dt);
-}
-
-// --- main loop ------------------------------------------------------------
-
+// ---------------------------------------------------------------- main loop
+const STEP = 1 / 60;
 let last = performance.now();
 let acc = 0;
-let fps = 0;
-let fpsFrames = 0;
-let fpsTime = 0;
+let prevPhase = run.phase;
 
 function frame(now) {
-  let dt = (now - last) / 1000;
+  acc += Math.min((now - last) / 1000, 0.25); // clamp hiccups
   last = now;
-  if (dt > MAX_FRAME_DT) dt = MAX_FRAME_DT;
-  acc += dt;
-  while (acc >= FIXED_DT) {
-    update(run, FIXED_DT);
-    acc -= FIXED_DT;
+  while (acc >= STEP) {
+    if (run.phase === Phase.BATTLE) updateBattle(run, STEP);
+    acc -= STEP;
   }
 
-  fpsFrames++;
-  fpsTime += dt;
-  if (fpsTime >= 0.5) {
-    fps = Math.round(fpsFrames / fpsTime);
-    fpsFrames = 0;
-    fpsTime = 0;
+  // React to wave end transitions.
+  if (run.phase !== prevPhase) {
+    if (run.phase === Phase.WIN || run.phase === Phase.LOSE) showEndOverlay();
+    prevPhase = run.phase;
   }
 
   renderer.draw(run, camera, {
-    debug,
-    visual: input.getVisual(),
-    debugText: debug
-      ? [
-          `fps: ${fps}`,
-          `map: ${run.map.id}  phase: ${run.phase}`,
-          `grid: ${run.terrain.cols}x${run.terrain.rows} ` +
-            `(${run.terrain.buildableCount} buildable cells)`,
-          `paths: ${run.paths.length}  waves: ${run.map.waves.length}`,
-          `towers: ${run.towers.length}  mode: ${input.getVisual().mode}`,
-          `enemies: ${run.enemies.length}  projectiles: ${run.projectiles.length}` +
-            (run.wave ? `  wave: ${run.wave.spawned}/${run.wave.total}` : ""),
-          tapInfo,
-        ].join("\n")
-      : "",
+    debug: DEBUG,
+    visual: input.visual,
+    debugText: DEBUG ? debugText() : "",
   });
-
-  refreshHud();
-
-  if (debug) {
-    debugPanel.textContent =
-      `fps ${fps} | grid ${run.terrain.cols}x${run.terrain.rows} | ` +
-      `buildable ${run.terrain.buildableCount} | ` +
-      `towers ${run.towers.length}\n` + tapInfo;
-  }
-
+  updateHud();
   requestAnimationFrame(frame);
 }
 
-// --- HUD ------------------------------------------------------------------
+function updateHud() {
+  hudPhase.textContent = run.phase;
+  hudScrap.textContent = Math.floor(run.scrap);
+  hudBaseHp.textContent = run.baseHp;
+  btnWave.disabled = run.phase !== Phase.BUILD;
+  btnUpgrades.disabled = run.phase !== Phase.BUILD;
+}
 
+function debugText() {
+  const w = run.wave;
+  const lines = [
+    `fps: ${Math.round(1 / Math.max(STEP, 1e-6))} (fixed)`,
+    `phase: ${run.phase}`,
+    `towers: ${run.towers.length}`,
+    `enemies: ${run.enemies.length}`,
+    `projectiles: ${run.projectiles.length}`,
+    `wave: ${w ? `${w.spawned}/${w.total} @ ${w.time.toFixed(1)}s` : "—"}`,
+    `waveIndex: ${run.waveIndex}/${run.map.waves.length}`,
+    `kills: ${run.kills}  leaked: ${run.leaked}`,
+    `baseHp: ${run.baseHp}  scrap: ${Math.floor(run.scrap)}`,
+  ];
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------- boot
 hudMapName.textContent = run.map.name;
-
+run.phase = Phase.MENU; // map select is up; sim stays idle
+ui.showMapMenu(save.clearedMaps, run.map.id);
 requestAnimationFrame(frame);

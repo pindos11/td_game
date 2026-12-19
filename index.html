@@ -2,49 +2,82 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0e14">
-  <title>Cone Defense</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Cone Defense — M4</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <canvas id="game"></canvas>
 
+  <!-- HUD (DOM overlay over the canvas) -->
   <div id="hud">
-    <div id="hud-left">
-      <span id="map-name"></span>
-      <span id="phase-name" class="pill"></span>
-      <span id="scrap" class="pill"></span>
-      <span id="base-hp" class="pill"></span>
+    <div class="hud-group">
+      <span id="map-name">—</span>
+      <span id="phase-name">build</span>
     </div>
-    <div id="hud-right">
-      <button id="btn-wave" class="hud-btn" type="button">Start wave</button>
+    <div class="hud-group">
+      <span>scrap <b id="scrap">0</b></span>
+      <span>base <b id="base-hp">0</b></span>
+    </div>
+    <div class="hud-group">
+      <button id="btn-upgrades" class="hud-btn">Upgrades</button>
+      <button id="btn-wave" class="hud-btn primary">Start wave</button>
+      <button id="btn-menu" class="hud-btn">Menu</button>
     </div>
   </div>
 
-  <div id="place-actions">
-    <button id="btn-cancel" class="action-btn" type="button" title="Cancel">↩</button>
-    <button id="btn-confirm" class="action-btn confirm" type="button" title="Confirm">✓</button>
+  <!-- Contextual actions for a placed tower (rotate / move / sell) -->
+  <div id="place-actions" class="hidden">
+    <button id="btn-rotate">Rotate</button>
+    <button id="btn-move">Move</button>
+    <button id="btn-sell">Sell</button>
   </div>
 
-  <div id="tower-menu">
-    <button id="btn-rotate" type="button">Rotate</button>
-    <button id="btn-move" type="button">Move</button>
-    <button id="btn-sell" type="button">Sell</button>
+  <!-- Placed-tower menu (tap a placed tower) -->
+  <div id="tower-menu" class="hidden">
+    <button id="btn-tower-rotate">Rotate</button>
+    <button id="btn-tower-move">Move</button>
+    <button id="btn-tower-sell">Sell</button>
   </div>
 
+  <!-- Tower palette (bottom tray, filled by JS) -->
   <div id="tray"></div>
+
+  <!-- Transient feedback line -->
   <div id="toast"></div>
 
-  <div id="end-overlay" hidden>
+  <!-- End-of-wave / end-of-run overlay -->
+  <div id="end-overlay" class="hidden">
     <div id="end-card">
-      <h1 id="end-title"></h1>
+      <h1 id="end-title">—</h1>
       <p id="end-sub"></p>
-      <button id="btn-end" class="hud-btn" type="button"></button>
+      <div id="end-actions"></div>
     </div>
   </div>
 
-  <div id="debug-panel" hidden></div>
+  <!-- Map select menu (shown at boot) -->
+  <div id="map-menu" class="hidden">
+    <div id="map-menu-card">
+      <h1>Cone Defense</h1>
+      <p class="menu-sub">Choose a map</p>
+      <div id="map-list"></div>
+    </div>
+  </div>
+
+  <!-- Full-screen upgrade screen (between waves / from HUD) -->
+  <div id="upgrade-screen" class="hidden">
+    <div id="upgrade-card-panel">
+      <div id="upgrade-header">
+        <h1>Upgrades</h1>
+        <span>scrap <b id="upgrade-scrap">0</b></span>
+        <button id="btn-upgrade-close" class="hud-btn primary">Resume</button>
+      </div>
+      <div id="upgrade-cards"></div>
+    </div>
+  </div>
+
+  <!-- Debug overlay (toggle with #debug in the URL) -->
+  <pre id="debug-panel" class="hidden"></pre>
 
   <script type="module" src="src/main.js"></script>
 </body>

@@ -5,6 +5,8 @@
 // derived each tick from the arc-length parametrized path plus a fixed
 // lateral lane offset so masses don't render as a single line.
 
+import { bountyFor } from "./economy.js";
+
 export const ENEMY_TYPES = {
   runner: {
     name: "Runner", hp: 30, speed: 95, radius: 9,
@@ -108,7 +110,7 @@ export function damageEnemy(run, e, dmg) {
     e.alive = false;
     run.enemyPool.push(e);
     run.kills++;
-    run.scrap += e.def.bounty;
+    run.scrap += bountyFor(e.def, run.bountyMult ?? 1);
   }
 }
 

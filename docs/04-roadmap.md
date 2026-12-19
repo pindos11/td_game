@@ -34,13 +34,13 @@ possible; each milestone ends in something you can push to GitHub Pages.
 - Wave end detection (win/lose), scrap income.
 - **Exit criteria:** full loop on "The Fork": build → battle → win/lose.
 
-## M4 — Meta: upgrade menu, persistence, 3 maps (1–2 days)
+## M4 — Meta: upgrade menu, persistence, 3 maps (1–2 days) ✅ DONE
 
 - Save blob (load/save/migrate), upgrade defs + effects application,
   full-screen upgrade UI, map select, cleared-map tracking.
 - Maps "Serpentine" and "Gauntlet" + wave tuning.
 - **Exit criteria:** upgrades persist across reloads and affect all maps;
-  all three maps playable start→finish.
+  all three maps playable start→finish. — met (see 05-progress.md).
 
 ## M5 — Polish (ongoing)
 

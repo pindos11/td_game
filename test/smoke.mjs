@@ -1,4 +1,4 @@
-// M1 smoke test: map data, terrain buildability, path parametrization.
+// Smoke tests for the M0–M4 core loop (pure modules, no DOM).
 // Run: node test/smoke.mjs
 
 import { getMap, MAP_IDS } from "../src/maps/index.js";
@@ -12,13 +12,23 @@ import {
 import { Phase } from "../src/state.js";
 import {
   startWave, endAttempt, updateBattle, acquireTarget, fireTower,
-  makeGrid, setSeed,
+  makeGrid, setSeed, isFinalWave, nextWave,
 } from "../src/battle.js";
 import {
   ENEMY_TYPES, spawnEnemy, damageEnemy, applySlow, isSlowed,
   updateEnemies,
 } from "../src/enemies.js";
 import { spawnProjectile, updateProjectiles } from "../src/projectiles.js";
+
+/** Minimal in-memory localStorage stand-in for Node smoke tests. */
+function fakeStorage(initial = {}) {
+  const m = { ...initial };
+  return {
+    getItem: (k) => (k in m ? m[k] : null),
+    setItem: (k, v) => { m[k] = String(v); },
+    removeItem: (k) => { delete m[k]; },
+  };
+}
 
 let failures = 0;
 function check(name, cond, extra = "") {
@@ -363,6 +373,201 @@ endAttempt(wRun);
 check("endAttempt → BUILD with towers persisting",
   wRun.phase === Phase.BUILD && wRun.towers.length === 6 &&
     wRun.enemies.length === 0 && wRun.baseHp === wRun.map.baseHp);
+
+// --- M4: save persistence ---------------------------------------------------
+console.log("\nsave:");
+{
+  const { loadSave, writeSave, markCleared, SAVE_KEY } =
+    await import("../src/save.js");
+
+  const store = fakeStorage();
+  const s0 = loadSave(store);
+  check("fresh save: zero scrap", s0.scrap === 0);
+  check("fresh save: all upgrades at 0",
+    Object.values(s0.upgrades).every((v) => v === 0));
+  check("fresh save: nothing cleared", s0.clearedMaps.length === 0);
+
+  s0.scrap = 123;
+  s0.upgrades.damage = 2;
+  markCleared(s0, "the-fork");
+  markCleared(s0, "the-fork");
+  check("markCleared is idempotent", s0.clearedMaps.length === 1);
+
+  check("writeSave succeeds", writeSave(s0, store) === true);
+  const s1 = loadSave(store);
+  check("round-trip: scrap", s1.scrap === 123);
+  check("round-trip: upgrade level", s1.upgrades.damage === 2);
+  check("round-trip: cleared maps", s1.clearedMaps.includes("the-fork"));
+
+  const corrupt = fakeStorage({ [SAVE_KEY]: "{not valid json" });
+  check("corrupt save → fresh default", loadSave(corrupt).scrap === 0);
+
+  const future = fakeStorage({ [SAVE_KEY]: JSON.stringify({ version: 99 }) });
+  const f = loadSave(future);
+  check("future version → stale default", f.stale === true);
+  check("stale save is not written", writeSave(f, future) === false);
+
+  check("no storage (headless) → default", loadSave(null).scrap === 0);
+  check("no storage → write is a no-op", writeSave(s0, null) === false);
+}
+
+// --- M4: upgrades + economy --------------------------------------------------
+console.log("\nupgrades/economy:");
+{
+  const { resolveEconomy, bountyFor } = await import("../src/economy.js");
+  const { upgradeCost, UPGRADES, isMaxed } =
+    await import("../src/upgrades.js");
+
+  const base = resolveEconomy(null);
+  check("no upgrades: damage unchanged",
+    base.stats.gun.damage === TOWER_TYPES.gun.damage);
+  check("no upgrades: cooldown unchanged",
+    base.stats.gun.cooldown === TOWER_TYPES.gun.cooldown);
+  check("no upgrades: no bonuses",
+    base.bountyMult === 1 && base.baseHpBonus === 0 && base.supplyBonus === 0);
+
+  const up = resolveEconomy({
+    damage: 2, fireRate: 3, range: 1, precision: 2,
+    baseHp: 1, bounty: 2, supply: 1,
+  });
+  check("damage upgrade scales damage",
+    Math.abs(up.stats.gun.damage - TOWER_TYPES.gun.damage * 1.2) < 1e-9);
+  check("fireRate upgrade shortens cooldown",
+    up.stats.gun.cooldown < TOWER_TYPES.gun.cooldown);
+  check("range upgrade extends range", up.stats.gun.range > TOWER_TYPES.gun.range);
+  check("precision upgrade tightens deviation",
+    up.stats.gun.precisionDeg < TOWER_TYPES.gun.precisionDeg);
+  check("every tower type gets resolved stats",
+    TOWER_ORDER.every((t) => up.stats[t] && up.stats[t].damage > 0));
+  check("baseHp bonus", up.baseHpBonus === 2);
+  check("bounty multiplier", up.bountyMult === 1.2);
+  check("supply bonus", up.supplyBonus === 1);
+
+  check("bountyFor floors at 1", bountyFor({ bounty: 0 }, 1) === 1);
+  check("bountyFor applies multiplier", bountyFor({ bounty: 2 }, 1.5) === 3);
+
+  check("cost curve increases with level",
+    upgradeCost("damage", 1) > upgradeCost("damage", 0));
+  check("maxed flag at max level", isMaxed("damage", UPGRADES.damage.maxLevel));
+}
+
+// --- M4: upgrades persist + affect runs ---------------------------------------
+console.log("\nupgrades in runs:");
+{
+  const { loadSave, writeSave } = await import("../src/save.js");
+  const store = fakeStorage();
+  let s = loadSave(store);
+  s.scrap = 500;
+  s.upgrades = {
+    damage: 3, fireRate: 0, range: 0, precision: 0,
+    baseHp: 2, bounty: 0, supply: 1,
+  };
+  writeSave(s, store);
+
+  // Simulate a page reload: fresh load from storage, new run.
+  const reloaded = loadSave(store);
+  const r = createRun("the-fork", reloaded);
+  check("run inherits scrap wallet", r.scrap === 500);
+  check("upgrades persist across reload",
+    Math.abs(r.stats.gun.damage - TOWER_TYPES.gun.damage * 1.3) < 1e-9);
+  check("maxBaseHp includes baseHp upgrade", r.maxBaseHp === 24);
+  check("supply bonus carried", r.supplyBonus === 1);
+  check("remainingSupply includes upgrade bonus",
+    remainingSupply(r, "gun") === 9); // the-fork gun supply 8 + 1 upgrade
+
+  // Same upgrades apply to every map.
+  const r2 = createRun("serpentine", reloaded);
+  check("upgrades affect all maps",
+    Math.abs(r2.stats.gun.damage - TOWER_TYPES.gun.damage * 1.3) < 1e-9);
+}
+
+// --- M4: upgraded damage/bounty show up in battle ------------------------------
+console.log("\nupgraded battle:");
+{
+  const saveUp = {
+    scrap: 0,
+    upgrades: { damage: 5 }, // ×1.5 → gun deals 12 instead of 8
+    clearedMaps: [], lastMap: "the-fork", settings: {},
+  };
+  const r = createRun("the-fork", saveUp);
+  const grid = makeGrid(r.map);
+  const t = createTower("gun", 640, 330, Math.PI / 2);
+  r.towers.push(t);
+
+  const e = spawnEnemy(r, 0, "grunt", 0, 0);
+  e.x = 640; e.y = 450; e.hp = e.maxHp = 30;
+  grid.rebuild(r);
+
+  fireTower(r, grid, t, Math.PI / 2);
+  check("upgraded gun fires", r.projectiles.length === 1);
+  for (let i = 0; i < 30 && r.projectiles.length > 0; i++) {
+    updateProjectiles(r, 1 / 60, grid, i / 60);
+  }
+  check("upgraded damage applied (30−12)", e.hp === 18,
+    `hp ${e.hp}`);
+
+  // Bounty multiplier scales kill scrap.
+  const r2 = createRun("the-fork", null);
+  r2.bountyMult = 2;
+  const e2 = spawnEnemy(r2, 0, "runner", 0, 0);
+  damageEnemy(r2, e2, 999);
+  check("bounty upgrade doubles kill scrap", r2.scrap === e2.def.bounty * 2,
+    `scrap ${r2.scrap}`);
+}
+
+// --- M4: new maps are valid -----------------------------------------------------
+console.log("\nM4 maps:");
+for (const id of ["serpentine", "gauntlet"]) {
+  const map2 = getMap(id);
+  const terrain2 = makeTerrain(map2);
+  check(`${id}: has buildable ground`, terrain2.buildableCount > 200);
+  check(`${id}: at least two waves`, map2.waves.length >= 2);
+
+  let wavesOk = true;
+  for (const w of map2.waves) {
+    for (const g of w.entries) {
+      if (g.pathId < 0 || g.pathId >= map2.paths.length ||
+          !ENEMY_TYPES[g.type] || g.count <= 0) wavesOk = false;
+    }
+  }
+  check(`${id}: waves reference valid paths/enemies`, wavesOk);
+
+  for (const p of map2.paths) {
+    const path = buildPath(p.points);
+    let inside = true;
+    for (let d = 0; d <= path.total; d += 8) {
+      const pos = path.posAt(d);
+      if (!pointInTerrain(pos.x, pos.y, map2.terrain.walkable)) { inside = false; break; }
+    }
+    check(`${id}: path "${p.id}" stays inside walkable terrain`, inside);
+    check(`${id}: path "${p.id}" ends at the right edge`,
+      path.points[path.points.length - 1].x >= map2.size.w - 10);
+  }
+}
+
+// --- M4: multi-wave progression ---------------------------------------------------
+console.log("\nmulti-wave:");
+{
+  const r = createRun("gauntlet", null);
+  check("gauntlet has 3 waves", r.map.waves.length === 3);
+  startWave(r);
+  check("wave 0 starts", r.waveIndex === 0 && r.phase === Phase.BATTLE);
+  check("wave 0 is not final", !isFinalWave(r));
+  check("wave 0 totals 32 enemies", r.wave.total === 32);
+  endAttempt(r);
+
+  nextWave(r);
+  check("nextWave advances index", r.waveIndex === 1);
+  startWave(r);
+  check("wave 1 totals 50 enemies", r.wave.total === 50);
+  endAttempt(r);
+
+  nextWave(r);
+  nextWave(r); // clamped at the final wave
+  check("nextWave clamps at final", r.waveIndex === 2 && isFinalWave(r));
+  startWave(r);
+  check("wave 2 totals 42 enemies", r.wave.total === 42);
+}
 
 // --- summary ---------------------------------------------------------------
 
