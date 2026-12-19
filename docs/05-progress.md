@@ -12,7 +12,7 @@ each milestone. (Plan/design lives in `01`–`04`; this file tracks reality.)
 | M2 — Build phase & tower placement | ✅ Done |
 | M3 — Battle sim | ✅ Done |
 | M4 — Meta (upgrades, persistence, 3 maps) | ✅ Done |
-| M5 — Polish | ⬜ Not started |
+| M5 — Polish | ✅ Done |
 
 ---
 
@@ -235,6 +235,70 @@ renderer, supply, bounty, base HP); all three maps playable start→finish
 4. **Upgrades purchasable only in BUILD** (menu button disabled in
    battle); scrap is shared between the run and the save blob.
 
+## M5 — Polish ✅
+
+**Implemented:**
+
+- `src/effects.js` — pooled, capped particle effects (muzzle flash, hit
+  sparks, death pops, leak pops) living on the run (`run.effects` +
+  `run.effectPool`, hard cap `MAX_EFFECTS = 240`, new emissions dropped
+  when full). Also owns the capped **sfx event queue** (`run.sfx`,
+  `MAX_SFX = 24`): the sim pushes sound *names*, the shell drains them
+  into WebAudio — the sim stays DOM-free and Node-testable.
+- Emission points: muzzle flash + `shot` sfx on every tower shot
+  (`battle.js fireTower`); hit sparks + `hit` sfx on projectile impacts
+  and mortar splashes (`projectiles.js`); sparks on flamer-cone and
+  railgun-ray hits (`battle.js`); death pop + `kill` sfx on kills and
+  leak pop + `leak` sfx on leaks (`enemies.js`). `endAttempt` clears
+  effects + sfx.
+- `src/sound.js` — WebAudio blips (oscillator + gain envelope, no
+  assets): shot/hit/kill/leak/wave/win/lose/ui. Lazy `AudioContext`
+  creation on first user gesture (`unlock()`), per-name throttle gaps
+  (e.g. 50 ms for shots) so auto-fire doesn't turn into noise, low
+  volumes, all failures swallowed (audio is best-effort).
+- **Speed toggle (2×)** — `run.speed` (1|2); the main loop runs
+  `updateBattle` that many times per fixed step (same dt → deterministic
+  per tick). HUD button, persisted in `save.settings.speed`.
+- **Wave progress bar** — DOM bar under the HUD during battle:
+  resolved (kills + leaks) over wave total, with `done/total` label.
+- **Settings toggles** — HUD buttons for Sound and FX (reduce effects),
+  persisted in `save.settings` (`sound`, `reduceEffects`; defaults
+  extended in `save.js`). `run.reduceEffects` suppresses effect emission entirely (cheapest
+  point to cut).
+- **Debug hash flags** — `#debug` (existing overlay), plus `#nofx`
+  (force reduce effects), `#mute` (force sound off), `#fast` (force
+  2× speed). Flags override persisted settings for the session.
+- **Balance pass** — The Fork's wave gains a late 24-swarmlet burst on
+  the lower arm (every enemy type now appears in every map's rotation);
+  the playability harness now covers **all three maps** (The Fork still
+  winnable with a supply-respecting layout).
+- `src/render/entity-draw.js` / `renderer.js` — `drawEffects` (alpha
+  faded flashes, velocity-stretched sparks, expanding rings) drawn
+  above projectiles.
+- Tests — smoke suite extended to **127 checks** (+21: effect cap /
+  reduceEffects / recycling, sfx queue cap, muzzle/death/leak emission,
+  settings persistence incl. speed & reduceEffects, sound engine with a
+  stubbed AudioContext incl. throttle/mute/locked). dom-boot stub
+  covers the new element ids. **All suites pass** (`npm test`).
+
+**Design decisions:**
+
+1. **Sim never touches WebAudio.** Battle code queues sound names onto
+   `run.sfx`; `main.js` drains the queue once per frame. Keeps the sim
+   pure and the sound engine swappable/mutable at runtime.
+2. **Drop-new at the effect cap.** When 240 live effects are on screen,
+   new emissions are skipped rather than recycling the oldest — cheap,
+   allocation-free, and visually indistinguishable at this scale.
+3. **2× speed = more ticks, not bigger dt.** The fixed timestep is
+   preserved (determinism, collision reliability); the loop just runs
+   the tick twice per step.
+4. **reduceEffects cuts emission, not drawing.** Fewer particles are
+   created at all, so low-end devices save on both sim and draw.
+
+**Exit criteria met:** all M5 roadmap items implemented; every map still
+verified winnable headlessly; no regressions (127 smoke + boot +
+playability checks passing).
+
 ## Verification
 
 - `node test/smoke.mjs` — **15/15 passing**:
@@ -266,10 +330,9 @@ renderer, supply, bounty, base HP); all three maps playable start→finish
 
 ## Known gaps / next steps
 
-- No effects/particles yet (hits are silent); muzzle flash, hit sparks and
-  death pops are M5.
-- `tank`/`swarmlet` enemy types defined but unused by the M4 waves.
-- Wave button is the only battle control; no speed toggle (M5).
-- Balance pass on the new maps' wave tuning (M5).
-- Headless tests cover sim + boot + playability; the upgrade screen and
-  map-select flow still need a manual pass on desktop + phone.
+- All enemy types now appear in map waves (M5 balance pass); new enemy
+  types (healer/shielded/flyer/boss) remain backlog.
+- Headless tests cover sim + boot + playability; the M5 HUD toggles
+  (speed/sound/FX), wave bar and effects still need a manual pass on
+  desktop + phone (audio especially — the stub only verifies wiring).
+- Sound is blips only; no music or per-tower fire tones (backlog).

@@ -46,6 +46,9 @@ export const theFork = {
       entries: [
         { pathId: 0, type: "runner", count: 80, interval: 0.2 },
         { pathId: 1, type: "grunt", count: 60, interval: 0.3 },
+        // M5 balance pass: a late swarmlet burst on the lower arm so the
+        // Fork exercises every enemy type the other maps introduce.
+        { pathId: 1, type: "swarmlet", count: 24, interval: 0.15 },
       ],
       rewardPerKill: 2,
     },

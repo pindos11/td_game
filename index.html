@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Cone Defense — M4</title>
+  <title>Cone Defense — M5</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -20,10 +20,19 @@
       <span>base <b id="base-hp">0</b></span>
     </div>
     <div class="hud-group">
+      <button id="btn-speed" class="hud-btn" title="Battle speed">Speed 1×</button>
+      <button id="btn-sound" class="hud-btn" title="Sound on/off">Sound: on</button>
+      <button id="btn-fx" class="hud-btn" title="Reduce effects">FX: on</button>
       <button id="btn-upgrades" class="hud-btn">Upgrades</button>
       <button id="btn-wave" class="hud-btn primary">Start wave</button>
       <button id="btn-menu" class="hud-btn">Menu</button>
     </div>
+  </div>
+
+  <!-- Wave progress bar (visible during battle) -->
+  <div id="wave-bar" class="hidden">
+    <div id="wave-fill"></div>
+    <span id="wave-text"></span>
   </div>
 
   <!-- Rotation action bar (shown while placing / rotating a tower) -->

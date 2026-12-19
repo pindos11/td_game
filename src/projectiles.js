@@ -3,6 +3,11 @@
 // Pure simulation — no DOM access.
 
 import { damageEnemy, applySlow } from "./enemies.js";
+import { emitSparks, pushSfx } from "./effects.js";
+
+const HIT_COLORS = {
+  gun: "#7fb3ff", mortar: "#ffb454", frost: "#7fe3ff", tesla: "#c99bff",
+};
 
 const PROJ_RADIUS = 4;      // collision radius
 const CHAIN_RADIUS = 150;   // tesla hop distance
@@ -104,6 +109,8 @@ export function updateProjectiles(run, dt, grid, now) {
     if (p.kind === "mortar") {
       if (p.traveled >= p.maxDist) {
         splashDamage(run, p.x, p.y, p.splash, p.damage);
+        emitSparks(run, p.x, p.y, HIT_COLORS.mortar, 5);
+        pushSfx(run, "hit");
         release(run, p);
       }
       continue;
@@ -126,6 +133,8 @@ export function updateProjectiles(run, dt, grid, now) {
       if (dx * dx + dy * dy <= r * r && u < bestU) { bestU = u; hit = e; }
     }
     if (hit) {
+      emitSparks(run, hit.x, hit.y, HIT_COLORS[p.kind] ?? "#fff", 2);
+      pushSfx(run, "hit");
       switch (p.kind) {
         case "frost":
           damageEnemy(run, hit, p.damage);

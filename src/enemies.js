@@ -6,6 +6,7 @@
 // lateral lane offset so masses don't render as a single line.
 
 import { bountyFor } from "./economy.js";
+import { emitDeath, emitLeak, pushSfx } from "./effects.js";
 
 export const ENEMY_TYPES = {
   runner: {
@@ -107,6 +108,9 @@ export function damageEnemy(run, e, dmg) {
   if (!e.alive) return;
   e.hp -= dmg;
   if (e.hp <= 0) {
+    // Capture position/color before the enemy returns to the pool.
+    emitDeath(run, e.x, e.y, e.def.color);
+    pushSfx(run, "kill");
     e.alive = false;
     run.enemyPool.push(e);
     run.kills++;
@@ -130,6 +134,8 @@ export function updateEnemies(run, dt, now) {
     e.dist += e.speed * slow * dt;
     if (e.dist >= e.path.total) {
       // Leaked: costs base HP, no scrap.
+      emitLeak(run, e.x, e.y);
+      pushSfx(run, "leak");
       e.alive = false;
       run.enemyPool.push(e);
       run.enemies.splice(i, 1);

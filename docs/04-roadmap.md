@@ -42,11 +42,11 @@ possible; each milestone ends in something you can push to GitHub Pages.
 - **Exit criteria:** upgrades persist across reloads and affect all maps;
   all three maps playable start→finish. — met (see 05-progress.md).
 
-## M5 — Polish (ongoing)
+## M5 — Polish ✅ DONE
 
 - Effects (muzzle flash, hit sparks, death pops — pooled & capped), speed
   toggle (2×), wave progress bar, sounds (WebAudio blips), balance pass,
-  debug hash flags, "reduce effects" setting.
+  debug hash flags, "reduce effects" setting. — met (see 05-progress.md).
 
 ## Backlog (post-v1)
 

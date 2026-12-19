@@ -33,6 +33,12 @@ export function initRun(run, mapId, save = null) {
   run.projectilePool = [];
   run.wave = null; // active wave schedule (battle.js), null outside battle
   run.waveIndex = 0;
+  // Polish (M5): pooled effects + sfx event queue + battle speed.
+  run.effects = [];
+  run.effectPool = [];
+  run.sfx = [];
+  run.speed = save && save.settings && save.settings.speed === 2 ? 2 : 1;
+  run.reduceEffects = !!(save && save.settings && save.settings.reduceEffects);
   // Meta / economy (M4).
   run.save = save;
   run.stats = econ.stats;

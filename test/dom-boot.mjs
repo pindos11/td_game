@@ -53,6 +53,7 @@ const els = new Map();
 const ids = [
   "game", "map-name", "phase-name", "scrap", "base-hp",
   "btn-wave", "btn-upgrades", "btn-menu", "debug-panel",
+  "btn-speed", "btn-sound", "btn-fx", "wave-bar", "wave-fill", "wave-text",
   "btn-upgrade-close", "end-overlay", "end-title", "end-sub", "end-actions",
   "map-menu", "map-menu-card", "map-list",
   "upgrade-screen", "upgrade-card-panel", "upgrade-header", "upgrade-scrap",

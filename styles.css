@@ -386,6 +386,45 @@ html, body {
   color: #eafff0;
 }
 
+/* --- wave progress bar (M5) ------------------------------------------------ */
+
+#wave-bar {
+  position: fixed;
+  top: calc(56px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, 64vw);
+  height: 16px;
+  border: 1px solid #33405c;
+  border-radius: 999px;
+  background: #141a28;
+  overflow: hidden;
+  pointer-events: none;
+}
+#wave-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3f8a55, #6ee07f);
+  transition: width 0.15s linear;
+}
+#wave-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: #e8eefb;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+/* Settings toggles in an "off" state are dimmed. */
+.hud-btn.off {
+  opacity: 0.55;
+}
+
 /* Utility: hide an overlay (map menu, upgrade screen, end card, debug). */
 .hidden {
   display: none !important;

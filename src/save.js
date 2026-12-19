@@ -17,7 +17,7 @@ export function defaultSave() {
     },
     clearedMaps: [],
     lastMap: "the-fork",
-    settings: { sound: true, speed: 1 },
+    settings: { sound: true, speed: 1, reduceEffects: false },
   };
 }
 

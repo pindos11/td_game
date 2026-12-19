@@ -208,12 +208,13 @@ setSeed(42);
 const bRun = createRun("the-fork");
 startWave(bRun);
 check("startWave → BATTLE phase", bRun.phase === Phase.BATTLE);
-check("wave 0 totals 140 enemies", bRun.wave.total === 140);
+check("wave 0 totals 164 enemies", bRun.wave.total === 164);
 
 tick(bRun, 1.0);
-// runner @0.2s → 6 spawns, grunt @0.3s → 4 spawns (±1 for float drift).
+// runner @0.2s → ~6, grunt @0.3s → ~4, swarmlet @0.15s → ~7 spawns
+// (±1 for float drift).
 check("spawn scheduler on pace after 1s",
-  bRun.spawned >= 9 && bRun.spawned <= 11, `got ${bRun.spawned}`);
+  bRun.spawned >= 14 && bRun.spawned <= 18, `got ${bRun.spawned}`);
 
 const mover = bRun.enemies.find((e) => e.alive);
 check("enemy moves along path", mover.dist > 50 && mover.dist < 150,
@@ -567,6 +568,138 @@ console.log("\nmulti-wave:");
   check("nextWave clamps at final", r.waveIndex === 2 && isFinalWave(r));
   startWave(r);
   check("wave 2 totals 42 enemies", r.wave.total === 42);
+}
+
+// --- M5: effects, sfx queue, settings ----------------------------------------
+console.log("\nM5 effects & polish:");
+{
+  const {
+    MAX_EFFECTS, emit, emitSparks, updateEffects, clearEffects, pushSfx,
+    MAX_SFX,
+  } = await import("../src/effects.js");
+
+  // Cap: emissions past MAX_EFFECTS are dropped.
+  const r = createRun("the-fork", null);
+  for (let i = 0; i < MAX_EFFECTS + 50; i++) emit(r, "spark", 10, 10);
+  check("effects capped at MAX_EFFECTS", r.effects.length === MAX_EFFECTS);
+
+  // reduceEffects suppresses new emissions.
+  r.reduceEffects = true;
+  emit(r, "spark", 10, 10);
+  check("reduceEffects suppresses emission", r.effects.length === MAX_EFFECTS);
+  r.reduceEffects = false;
+
+  // update recycles expired effects into the pool.
+  updateEffects(r, 1);
+  check("effects expire and pool", r.effects.length === 0 &&
+    r.effectPool.length === MAX_EFFECTS);
+
+  // sfx queue is capped.
+  for (let i = 0; i < MAX_SFX + 10; i++) pushSfx(r, "shot");
+  check("sfx queue capped", r.sfx.length === MAX_SFX);
+
+  // clearEffects empties both queues.
+  clearEffects(r);
+  check("clearEffects empties effects + sfx", r.effects.length === 0 &&
+    r.sfx.length === 0);
+
+  // Firing emits a muzzle flash + shot sfx; killing emits a death pop.
+  const rf = createRun("the-fork", null);
+  const grid = makeGrid(rf.map);
+  const t = createTower("gun", 640, 330, Math.PI / 2);
+  rf.towers.push(t);
+  const e = spawnEnemy(rf, 0, "grunt", 0, 0);
+  e.x = 640; e.y = 430; e.hp = e.maxHp = 1; // one shot kills
+  grid.rebuild(rf);
+  fireTower(rf, grid, t, Math.PI / 2);
+  check("fire emits muzzle flash",
+    rf.effects.some((f) => f.kind === "muzzle"));
+  check("fire queues shot sfx", rf.sfx.includes("shot"));
+  for (let i = 0; i < 30 && rf.enemies.length > 0; i++) {
+    updateProjectiles(rf, 1 / 60, grid, i / 60);
+  }
+  check("kill emits death pop",
+    rf.effects.some((f) => f.kind === "death"));
+  check("kill queues kill sfx", rf.sfx.includes("kill"));
+
+  // Leak emits a pop + sfx.
+  const rl = createRun("the-fork", null);
+  const e2 = spawnEnemy(rl, 0, "runner", 999999, 0);
+  updateEnemies(rl, 1 / 60, 0);
+  check("leak emits pop + sfx",
+    rl.effects.some((f) => f.kind === "leak") && rl.sfx.includes("leak"),
+    `effects ${rl.effects.length} sfx ${rl.sfx}`);
+
+  // endAttempt clears effects + sfx.
+  startWave(rl);
+  endAttempt(rl);
+  check("endAttempt clears effects + sfx",
+    rl.effects.length === 0 && rl.sfx.length === 0);
+}
+
+// --- M5: settings persistence --------------------------------------------------
+{
+  const { loadSave, writeSave } = await import("../src/save.js");
+  const store = fakeStorage();
+  let s = loadSave(store);
+  check("default settings include reduceEffects",
+    s.settings.reduceEffects === false);
+  s.settings.speed = 2;
+  s.settings.reduceEffects = true;
+  s.settings.sound = false;
+  writeSave(s, store);
+  const s2 = loadSave(store);
+  check("speed setting persists", s2.settings.speed === 2);
+  check("reduceEffects setting persists", s2.settings.reduceEffects === true);
+  check("sound setting persists", s2.settings.sound === false);
+  const r = createRun("the-fork", s2);
+  check("run picks up speed + reduceEffects",
+    r.speed === 2 && r.reduceEffects === true);
+}
+
+// --- M5: sound engine (stubbed AudioContext) ------------------------------------
+{
+  const { createSound } = await import("../src/sound.js");
+  let oscCount = 0;
+  const param = () => ({
+    setValueAtTime() {}, exponentialRampToValueAtTime() {},
+  });
+  globalThis.AudioContext = class {
+    constructor() {
+      this.state = "running";
+      this.currentTime = 0;
+      this.destination = {};
+    }
+    createOscillator() {
+      oscCount++;
+      return {
+        type: "", frequency: param(),
+        connect() {}, start() {}, stop() {},
+      };
+    }
+    createGain() {
+      return { gain: param(), connect() {} };
+    }
+  };
+
+  const snd = createSound({ sound: true });
+  snd.unlock();
+  snd.play("shot");
+  check("sound plays with stubbed context", oscCount === 1);
+  snd.play("shot"); // throttled by gap
+  check("same sound throttled", oscCount === 1);
+  snd.play("hit"); // different name → plays
+  check("other sounds not throttled", oscCount === 2);
+
+  const muted = createSound({ sound: false });
+  muted.unlock();
+  muted.play("shot");
+  check("muted engine plays nothing", oscCount === 2);
+
+  const locked = createSound({});
+  locked.play("shot"); // no unlock() → no context → no-op
+  check("locked engine plays nothing", oscCount === 2);
+  delete globalThis.AudioContext;
 }
 
 // --- summary ---------------------------------------------------------------

@@ -106,6 +106,47 @@ const PROJ_COLORS = {
   gun: "#7fb3ff", mortar: "#ffb454", frost: "#7fe3ff", tesla: "#c99bff",
 };
 
+/** Pooled effects (effects.js): flashes, sparks, rings. Alpha-faded. */
+export function drawEffects(ctx, run) {
+  for (const f of run.effects) {
+    const k = 1 - f.t / f.life; // 1 → 0 over lifetime
+    switch (f.kind) {
+      case "muzzle": {
+        ctx.globalAlpha = k;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.size * (0.6 + 0.4 * k), 0, TAU);
+        ctx.fillStyle = f.color;
+        ctx.fill();
+        break;
+      }
+      case "spark": {
+        ctx.globalAlpha = k;
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.y);
+        ctx.lineTo(f.x - f.vx * 0.03, f.y - f.vy * 0.03);
+        ctx.lineWidth = f.size;
+        ctx.lineCap = "round";
+        ctx.strokeStyle = f.color;
+        ctx.stroke();
+        break;
+      }
+      case "death":
+      case "leak": {
+        // Expanding ring.
+        const grow = f.kind === "death" ? 1.6 : 2.2;
+        ctx.globalAlpha = k * 0.9;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.size * (0.4 + grow * (f.t / f.life)), 0, TAU);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = f.color;
+        ctx.stroke();
+        break;
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 /** Projectiles: short tracer lines along travel direction. */
 export function drawProjectiles(ctx, run) {
   ctx.lineWidth = 3;

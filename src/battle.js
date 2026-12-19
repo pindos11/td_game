@@ -3,9 +3,10 @@
 // Pure simulation — no DOM access (smoke-testable in Node).
 
 import { Phase } from "./state.js";
-import { TOWER_TYPES, deg2rad, angleDiff } from "./towers.js";
+import { TOWER_TYPES, TOWER_RADIUS, deg2rad, angleDiff } from "./towers.js";
 import { spawnEnemy, updateEnemies, damageEnemy, enemySpeed } from "./enemies.js";
 import { spawnProjectile, updateProjectiles, projectileSpeed } from "./projectiles.js";
+import { emitMuzzle, emitSparks, pushSfx, updateEffects, clearEffects } from "./effects.js";
 
 // --- seeded RNG (xorshift32): precision deviations reproducible in tests ---
 
@@ -90,6 +91,7 @@ export function endAttempt(run) {
   run.wave = null;
   run.baseHp = run.maxBaseHp ?? run.map.baseHp;
   run.phase = Phase.BUILD;
+  clearEffects(run);
 }
 
 /** True if the wave that just ended was the map's last one. */
@@ -148,7 +150,10 @@ export function coneDamage(run, grid, t, def, angle) {
     const dx = e.x - t.x, dy = e.y - t.y;
     if (dx * dx + dy * dy > def.range * def.range) continue;
     const d = angleDiff(angle, Math.atan2(dy, dx));
-    if (Math.abs(d) <= arcRad / 2) damageEnemy(run, e, def.damage);
+    if (Math.abs(d) <= arcRad / 2) {
+      damageEnemy(run, e, def.damage);
+      emitSparks(run, e.x, e.y, def.color ?? "#ff8a5c", 1);
+    }
   }
 }
 
@@ -166,7 +171,10 @@ export function rayDamage(run, grid, t, def, angle) {
     const px = t.x + abx * u - e.x;
     const py = t.y + aby * u - e.y;
     const r = e.def.radius + 3;
-    if (px * px + py * py <= r * r) damageEnemy(run, e, def.damage);
+    if (px * px + py * py <= r * r) {
+      damageEnemy(run, e, def.damage);
+      emitSparks(run, e.x, e.y, def.color ?? "#b8ff7f", 1);
+    }
   }
 }
 
@@ -228,6 +236,13 @@ export function fireTower(run, grid, t, angleOverride = null, now = 0) {
       }
     }
   }
+
+  // Muzzle flash at the barrel tip + shot blip (queued for the shell).
+  emitMuzzle(run,
+    t.x + Math.cos(angle) * (TOWER_RADIUS + 4),
+    t.y + Math.sin(angle) * (TOWER_RADIUS + 4),
+    angle, def.color);
+  pushSfx(run, "shot");
   return angle;
 }
 
@@ -274,6 +289,9 @@ export function updateBattle(run, dt) {
 
   // 5. Projectiles + hits.
   updateProjectiles(run, dt, grid, w.time);
+
+  // 5b. Visual effects (pooled, capped; see effects.js).
+  updateEffects(run, dt);
 
   // 6. End detection: base destroyed → immediate loss; otherwise once
   //    everything has spawned and nothing is alive → win.

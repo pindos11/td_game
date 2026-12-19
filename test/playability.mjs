@@ -1,5 +1,5 @@
-// Playability check for the M4 maps: a supply-respecting tower layout must
-// be able to win every wave. Lane jitter uses Math.random(), so exact kill
+// Playability check for all maps: a supply-respecting tower layout must be
+// able to win every wave. Lane jitter uses Math.random(), so exact kill
 // counts vary; the win/lose outcome is what we assert.
 
 import { createRun, Phase } from "../src/state.js";
@@ -13,7 +13,7 @@ function check(name, cond, extra = "") {
   else { failures++; console.log(`  FAIL  ${name} ${extra}`); }
 }
 
-for (const mapId of ["serpentine", "gauntlet"]) {
+for (const mapId of ["the-fork", "serpentine", "gauntlet"]) {
   const run = createRun(mapId, null);
   const terrain = makeTerrain(run.map);
   // Respect the map's supply table: guns first, then a mixed composition.
